@@ -4,7 +4,7 @@ from hypothesis import strategies as st
 
 from aapi.protocol.errors import DecodeError, EncodeError
 from aapi.protocol.framing import LORA_RX_HEADER_LEN, MAX_LORA_PACKET
-from aapi.protocol.serial_msgs import LoraRx
+from aapi.protocol.serial_msgs import Config, LoraRx
 
 
 @given(
@@ -41,3 +41,24 @@ def test_lora_rx_encode_rejects_out_of_range(msg: LoraRx) -> None:
 def test_lora_rx_decode_rejects_bad_length(payload: bytes) -> None:
     with pytest.raises(DecodeError):
         LoraRx.decode(payload)
+
+
+@given(net=st.integers(0, 0xFF), rover=st.integers(0, 0xFF))
+def test_config_round_trip(net: int, rover: int) -> None:
+    assert Config.decode(Config(net, rover).encode()) == Config(net, rover)
+
+
+def test_config_byte_order() -> None:
+    assert Config(0x12, 0x07).encode() == bytes([0x12, 0x07])
+
+
+@pytest.mark.parametrize("payload", [b"\x01", b"\x01\x02\x03"])
+def test_config_rejects_wrong_length(payload: bytes) -> None:
+    with pytest.raises(DecodeError):
+        Config.decode(payload)
+
+
+@pytest.mark.parametrize("cfg", [Config(0x100, 1), Config(1, -1)])
+def test_config_rejects_out_of_range(cfg: Config) -> None:
+    with pytest.raises(EncodeError):
+        cfg.encode()

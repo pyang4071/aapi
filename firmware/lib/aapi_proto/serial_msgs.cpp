@@ -42,4 +42,14 @@ int8_t snr_to_qdb(float snr_db) {
   return static_cast<int8_t>(round_clamp(snr_db * 4.0f, INT8_MIN, INT8_MAX));
 }
 
+bool decode_config(const uint8_t* payload, size_t len, Identity* out) {
+  if (len != 2) {
+    return false;  // out untouched: a bad frame can't un-configure the rover
+  }
+  out->net_id = payload[0];
+  out->rover_id = payload[1];
+  out->configured = true;
+  return true;
+}
+
 }  // namespace aapi

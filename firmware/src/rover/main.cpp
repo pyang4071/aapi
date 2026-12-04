@@ -17,7 +17,7 @@ constexpr int LED_PIN = 35;  // steady on = STOP latched; slow blink = PI_LOST; 
 constexpr unsigned long PI_LOST_BLINK_MS = 500;  // LED toggle period while PI_LOST
 
 aapi::FrameDecoder decoder;
-aapi::Identity identity;  // any STOP counts
+aapi::Identity identity;  // unconfigured (any STOP counts) until the Pi sends CONFIG
 aapi::StopLatch latch;
 aapi::PiWatchdog watchdog;  // armed by the first HEARTBEAT
 
@@ -54,6 +54,9 @@ void handle_frame() {
       break;
     case aapi::serial::HEARTBEAT:
       watchdog.feed(millis());
+      break;
+    case aapi::serial::CONFIG:
+      aapi::decode_config(decoder.payload(), decoder.payload_len(), &identity);  // bad: keep old
       break;
     default:
       break;  // DRIVE, CONFIG, HEARTBEAT, ...

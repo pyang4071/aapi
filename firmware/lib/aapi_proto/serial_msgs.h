@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "aapi_ids.h"
+#include "lora_header.h"
 
 namespace aapi {
 
@@ -14,6 +15,10 @@ namespace aapi {
 // too small. out_cap >= MAX_PAYLOAD_LEN always fits.
 size_t encode_lora_rx(int16_t rssi_dbm, int8_t snr_qdb, const uint8_t* pkt, size_t len,
                       uint8_t* out, size_t out_cap);
+
+// CONFIG payload: net_id u8 | rover_id u8. On success fills out (configured = true) and returns
+// true. Wrong length -> false and out is left untouched (a bad frame can't un-configure).
+bool decode_config(const uint8_t* payload, size_t len, Identity* out);
 
 // RadioLib gives floats; these round and clamp them to the wire types.
 int16_t rssi_to_dbm(float rssi_dbm);

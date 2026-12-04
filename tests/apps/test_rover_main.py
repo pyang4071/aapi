@@ -2,9 +2,16 @@ from pathlib import Path
 
 from aapi.apps.rover_main import frame_for, load_ids
 from aapi.core.rover.mission import Mode
-from aapi.core.rover.rover import ClearStopLatch, ModeChanged, SendHeartbeat, ShowText
+from aapi.core.rover.rover import (
+    ClearStopLatch,
+    ModeChanged,
+    SendConfig,
+    SendHeartbeat,
+    ShowText,
+)
 from aapi.protocol.framing import FrameDecoder
 from aapi.protocol.ids import SerialType
+from aapi.protocol.serial_msgs import Config
 
 
 def decode_one(frame: bytes | None) -> tuple[int, bytes]:
@@ -28,3 +35,11 @@ def test_load_ids(tmp_path: Path) -> None:
     cfg = tmp_path / "rover.toml"
     cfg.write_text('net_id = 0x12\nrover_id = 7\n\n[serial]\nport = "/dev/x"\n')
     assert load_ids(cfg) == (0x12, 7)
+
+
+def test_config_action_becomes_config_frame() -> None:
+    msg_type, payload = decode_one(frame_for(SendConfig(0x12, 7)))
+    assert msg_type == SerialType.CONFIG
+    # Config's wire order, checked independently of Config.encode
+    assert payload == bytes([0x12, 7])
+    assert Config.decode(payload) == Config(0x12, 7)

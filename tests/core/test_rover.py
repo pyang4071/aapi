@@ -1,8 +1,10 @@
 from aapi.core.rover.mission import Mission, Mode
 from aapi.core.rover.rover import (
+    CONFIG_PERIOD_MS,
     ClearStopLatch,
     ModeChanged,
     Rover,
+    SendConfig,
     SendHeartbeat,
     ShowText,
 )
@@ -57,6 +59,16 @@ def test_filtered_packet_gives_no_actions() -> None:
 def test_heartbeat_on_first_tick_then_every_period() -> None:
     rover = Rover(NET, ME)
     t = 1000
-    assert rover.tick(t) == [SendHeartbeat()]
-    assert rover.tick(t + HEARTBEAT_PERIOD_MS - 1) == []
-    assert rover.tick(t + HEARTBEAT_PERIOD_MS) == [SendHeartbeat()]
+    assert SendHeartbeat() in rover.tick(t)
+    assert SendHeartbeat() not in rover.tick(t + HEARTBEAT_PERIOD_MS - 1)
+    assert SendHeartbeat() in rover.tick(t + HEARTBEAT_PERIOD_MS)
+
+
+def test_config_on_first_tick_then_every_config_period() -> None:
+    rover = Rover(NET, ME)
+    t = 1000
+    assert SendConfig(NET, ME) in rover.tick(t)
+    # a heartbeat in between must not reset the config timer
+    rover.tick(t + HEARTBEAT_PERIOD_MS)
+    assert SendConfig(NET, ME) not in rover.tick(t + CONFIG_PERIOD_MS - 1)
+    assert SendConfig(NET, ME) in rover.tick(t + CONFIG_PERIOD_MS)

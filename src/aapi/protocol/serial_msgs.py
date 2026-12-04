@@ -44,3 +44,30 @@ class LoraRx:
             snr_qdb=int.from_bytes(payload[2:3], "little", signed=True),
             packet=bytes(payload[LORA_RX_HEADER_LEN:]),
         )
+
+
+@dataclass(frozen=True)
+class Config:
+    """Pi -> ESP32: who this rover is. Wire: net_id u8 | rover_id u8 (§5).
+
+    Slot offset, LoRa settings and limits get added when something uses them.
+    """
+
+    net_id: int
+    rover_id: int
+
+    LEN = 2
+
+    def encode(self) -> bytes:
+        """[net_id, rover_id]; EncodeError if either is outside 0-255."""
+        for name, value in (("net_id", self.net_id), ("rover_id", self.rover_id)):
+            if not 0 <= value <= 0xFF:
+                raise EncodeError(f"{name} out of u8 range: {value}")
+        return bytes([self.net_id, self.rover_id])
+
+    @classmethod
+    def decode(cls, payload: bytes) -> "Config":
+        """DecodeError unless the payload is exactly LEN bytes."""
+        if len(payload) != cls.LEN:
+            raise DecodeError(f"CONFIG must be {cls.LEN} bytes, got {len(payload)}")
+        return cls(net_id=payload[0], rover_id=payload[1])

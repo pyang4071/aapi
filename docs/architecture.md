@@ -182,7 +182,7 @@ The LoRa radio adds its own CRC, so corrupted packets are dropped in hardware. M
 | Pi → ESP | SERVO (id, angle) | as needed (camera pan) |
 | Pi → ESP | PROBE (down / up / stop) | as needed (later, D-008) |
 | Pi → ESP | LORA_TX (raw packet) | as needed |
-| Pi → ESP | CONFIG (rover ID, slot offset, LoRa settings, limits) | at boot |
+| Pi → ESP | CONFIG (net_id u8, rover_id u8; slot offset, LoRa settings, limits added when used) | at start + every 1 s (an ESP32 that reset alone is configured again) |
 | Pi → ESP | STOP_CLEAR (—): release the STOP latch | after the Pi handles RESUME |
 | ESP → Pi | ODOM (t_ms u32, x, y, θ, v in the odom frame) | 50 Hz |
 | ESP → Pi | LORA_RX (rssi i16 dBm, snr i8 in 0.25 dB steps, then the raw packet, 0–255 B) | on receive |

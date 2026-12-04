@@ -6,7 +6,7 @@ from pathlib import Path
 from aapi.protocol import framing, ids
 from aapi.protocol.ids import Address
 from aapi.protocol.messages import HEADER_LEN, Packet, Resume, Stop, Text
-from aapi.protocol.serial_msgs import LoraRx
+from aapi.protocol.serial_msgs import Config, LoraRx
 
 ROOT = Path(__file__).resolve().parent.parent
 IDS_H = ROOT / "firmware/lib/aapi_proto/aapi_ids.h"
@@ -19,6 +19,7 @@ GOLDEN_LORA_RX = LoraRx(
 
 # Test-only network ID; the real one comes from config (sent down in CONFIG).
 GOLDEN_NET_ID = 0xA5
+GOLDEN_CONFIG = Config(net_id=GOLDEN_NET_ID, rover_id=3)
 
 
 def golden_packets() -> list[tuple[str, Packet]]:
@@ -165,6 +166,15 @@ def render_golden() -> str:
         f"static const size_t GOLDEN_LORA_RX_PACKET_LEN = {len(rx.packet)};",
         f"static const uint8_t GOLDEN_LORA_RX_PAYLOAD[] = {c_bytes(rx.encode())};",
         f"static const size_t GOLDEN_LORA_RX_PAYLOAD_LEN = {len(rx.encode())};",
+    ]
+
+    cfg = GOLDEN_CONFIG
+    lines += [
+        "\n// CONFIG payload built by serial_msgs.Config.encode()",
+        f"static const uint8_t GOLDEN_CONFIG_PAYLOAD[] = {c_bytes(cfg.encode())};",
+        f"static const size_t GOLDEN_CONFIG_PAYLOAD_LEN = {len(cfg.encode())};",
+        f"static const uint8_t GOLDEN_CONFIG_NET_ID = 0x{cfg.net_id:02X};",
+        f"static const uint8_t GOLDEN_CONFIG_ROVER_ID = 0x{cfg.rover_id:02X};",
     ]
 
     lines += [

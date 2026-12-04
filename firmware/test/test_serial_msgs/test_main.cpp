@@ -35,11 +35,34 @@ void test_rssi_rounds_and_clamps() {
   TEST_ASSERT_EQUAL_INT16(INT16_MAX, aapi::rssi_to_dbm(1e6f));
 }
 
+void test_config_matches_python() {
+  aapi::Identity id;
+  TEST_ASSERT_TRUE(aapi::decode_config(GOLDEN_CONFIG_PAYLOAD, GOLDEN_CONFIG_PAYLOAD_LEN, &id));
+  TEST_ASSERT_TRUE(id.configured);
+  TEST_ASSERT_EQUAL_HEX8(GOLDEN_CONFIG_NET_ID, id.net_id);
+  TEST_ASSERT_EQUAL_HEX8(GOLDEN_CONFIG_ROVER_ID, id.rover_id);
+}
+
+void test_config_wrong_length_keeps_identity() {
+  aapi::Identity id;
+  id.configured = true;
+  id.net_id = 0x11;
+  id.rover_id = 9;
+  const uint8_t three[] = {0x22, 0x33, 0x44};
+  TEST_ASSERT_FALSE(aapi::decode_config(three, 1, &id));
+  TEST_ASSERT_FALSE(aapi::decode_config(three, 3, &id));
+  TEST_ASSERT_TRUE(id.configured);
+  TEST_ASSERT_EQUAL_HEX8(0x11, id.net_id);
+  TEST_ASSERT_EQUAL_HEX8(9, id.rover_id);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_lora_rx_matches_python);
   RUN_TEST(test_lora_rx_rejects_oversize_packet);
   RUN_TEST(test_snr_rounds_to_quarter_db_and_clamps);
   RUN_TEST(test_rssi_rounds_and_clamps);
+  RUN_TEST(test_config_matches_python);
+  RUN_TEST(test_config_wrong_length_keeps_identity);
   return UNITY_END();
 }

@@ -17,13 +17,14 @@ from aapi.core.rover.rover import (
     ClearStopLatch,
     ModeChanged,
     Rover,
+    SendConfig,
     SendHeartbeat,
     ShowText,
 )
 from aapi.protocol import ids
 from aapi.protocol.errors import DecodeError
 from aapi.protocol.framing import FrameDecoder, encode_frame
-from aapi.protocol.serial_msgs import LoraRx
+from aapi.protocol.serial_msgs import Config, LoraRx
 
 BAUD = 460800  # must match the rover firmware
 TICK_S = 0.02  # serial read timeout: bounds heartbeat lateness (period 100 ms, ESP limit 300)
@@ -45,13 +46,18 @@ def frame_for(action: Action) -> bytes | None:
     """The serial frame to write for an action, or None if it isn't sent to the ESP32.
 
     ClearStopLatch -> encode_frame(SerialType.STOP_CLEAR); SendHeartbeat ->
-    encode_frame(SerialType.HEARTBEAT); ShowText / ModeChanged -> None (printed by main).
+    encode_frame(SerialType.HEARTBEAT); SendConfig -> CONFIG frame with Config(...).encode();
+    ShowText / ModeChanged -> None (printed by main).
     """
     match action:
         case ClearStopLatch():
             return encode_frame(ids.SerialType.STOP_CLEAR)
         case SendHeartbeat():
             return encode_frame(ids.SerialType.HEARTBEAT)
+        case SendConfig(net_id=net_id, rover_id=rover_id):
+            return encode_frame(
+                ids.SerialType.CONFIG, Config(net_id, rover_id).encode()
+            )
         case _:
             return None
 
