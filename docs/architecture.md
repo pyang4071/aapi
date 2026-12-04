@@ -133,22 +133,25 @@ The base drives a repeating **5 s cycle**. The BEACON doubles as the heartbeat t
 | 3 | `dst` | 0xFF = broadcast |
 | 4 | `seq` | Increments per sender; used to spot duplicates and match ACKs |
 
+Type values (here and in §5) are Hamming-distance-4 codewords from `src/aapi/protocol/ids.py`: a byte with 1–3 flipped bits can't become another valid type.
+
 The LoRa radio adds its own CRC, so corrupted packets are dropped in hardware. Multi-byte fields are little-endian. Positions are in **cm, int16** (±327 m), in the **map frame** (§7).
 
 ### 4.2 Base → rover
 
 | Type | Name | Payload | Size | ACK? |
 |---|---|---|---|---|
-| 0x01 | BEACON | time u32 (Unix s), cycle u8, flags u8 (fleet-stop, …) | 11 B | no |
-| 0x02 | STOP | reason u8 | 6 B | no, repeated ×3 |
-| 0x03 | RESUME | — | 5 B | yes |
-| 0x10 | MISSION_LOAD | mission_id u8, wp_count u8, start_time u32 (0 = now) | 11 B | yes |
-| 0x11 | WAYPOINTS | mission_id u8, start_idx u8, n u8, n × (x i16, y i16, action u8) | ≤ 38 B (n ≤ 6) | yes |
-| 0x12 | MISSION_START | mission_id u8 | 6 B | yes |
-| 0x13 | MISSION_ABORT | mission_id u8 | 6 B | yes |
-| 0x14 | RETURN_HOME | — | 5 B | yes |
-| 0x20 | TELEOP | speed i8 (cm/s), steer i8 (deg) | 7 B | no (deadman) |
-| 0x30 | SET_PARAM | param_id u8, value i32 | 10 B | yes |
+| 0x1E | BEACON | time u32 (Unix s), cycle u8, flags u8 (fleet-stop, …) | 11 B | no |
+| 0x27 | STOP | reason u8 | 6 B | no, repeated ×3 |
+| 0x39 | RESUME | — | 5 B | yes |
+| 0x4B | MISSION_LOAD | mission_id u8, wp_count u8, start_time u32 (0 = now) | 11 B | yes |
+| 0x55 | WAYPOINTS | mission_id u8, start_idx u8, n u8, n × (x i16, y i16, action u8) | ≤ 38 B (n ≤ 6) | yes |
+| 0x6C | MISSION_START | mission_id u8 | 6 B | yes |
+| 0x72 | MISSION_ABORT | mission_id u8 | 6 B | yes |
+| 0x8D | RETURN_HOME | — | 5 B | yes |
+| 0x93 | TELEOP | speed i8 (cm/s), steer i8 (deg) | 7 B | no (deadman) |
+| 0xAA | SET_PARAM | param_id u8, value i32 | 10 B | yes |
+| 0xB4 | TEXT | UTF-8 text (debug chat; either direction) | 5–255 B | no |
 
 `action` bits: photo, probe, and aim-camera-left/right.
 
@@ -156,9 +159,9 @@ The LoRa radio adds its own CRC, so corrupted packets are dropped in hardware. M
 
 | Type | Name | Payload | Size |
 |---|---|---|---|
-| 0x40 | STATUS | mode u8, x i16, y i16, heading u8 (256 steps ≈ 1.4°), battery % u8, mission_id u8, wp_idx u8, faults u16, pose_age u8 (s since last tag fix), beacon RSSI i8 | 18 B |
-| 0x41 | ACK | acked_seq u8, result u8 (ok / rejected / busy) | 7 B |
-| 0x42 | EVENT | code u8 (wp reached, sample done, docked, …), wp_idx u8, val1 i16, val2 i16 (e.g. moisture, temp summary) | 11 B |
+| 0xC6 | STATUS | mode u8, x i16, y i16, heading u8 (256 steps ≈ 1.4°), battery % u8, mission_id u8, wp_idx u8, faults u16, pose_age u8 (s since last tag fix), beacon RSSI i8 | 18 B |
+| 0xD8 | ACK | acked_seq u8, result u8 (ok / rejected / busy) | 7 B |
+| 0xE1 | EVENT | code u8 (wp reached, sample done, docked, …), wp_idx u8, val1 i16, val2 i16 (e.g. moisture, temp summary) | 11 B |
 
 ### 4.4 Reliability rules
 - Commands are **idempotent**: if the same seq arrives twice, the rover re-sends its ACK but doesn't act twice.
@@ -180,9 +183,30 @@ The LoRa radio adds its own CRC, so corrupted packets are dropped in hardware. M
 | Pi → ESP | PROBE (down / up / stop) | as needed (later, D-008) |
 | Pi → ESP | LORA_TX (raw packet) | as needed |
 | Pi → ESP | CONFIG (rover ID, slot offset, LoRa settings, limits) | at boot |
+| Pi → ESP | STOP_CLEAR (—): release the STOP latch | after the Pi handles RESUME |
 | ESP → Pi | ODOM (t_ms u32, x, y, θ, v in the odom frame) | 50 Hz |
-| ESP → Pi | LORA_RX (raw packet, RSSI, SNR) | on receive |
+| ESP → Pi | LORA_RX (rssi i16 dBm, snr i8 in 0.25 dB steps, then the raw packet, 0–255 B) | on receive |
 | ESP → Pi | HW_STATUS (battery mV, E-stop, probe-up switch, charge detect, fault bits) | 2 Hz + on change |
+
+### 5.1 Who encodes and decodes
+
+There are two layers. The **LoRa packet** (§4) goes from one Pi to the other. The **serial frame** (above) only exists on one cable, so it is added and removed at each end of each cable. Only the raw LoRa packet goes over the air, never a serial frame.
+
+```
+Base Pi        build LoRa packet → wrap in LORA_TX frame (COBS + CRC)
+   │ USB
+Gateway ESP32  unwrap frame → transmit the raw packet            (no decisions)
+   │ air (the radio adds and checks its own CRC)
+Rover ESP32    receive raw packet → check header (below) → wrap in LORA_RX frame
+   │ UART
+Rover Pi       unwrap frame → parse the full LoRa packet → act
+```
+
+- **ESP32, Pi → ESP:** unwrap every frame (drop it on a bad CRC), then switch on the serial type. `LORA_TX` → transmit. `DRIVE`, `SERVO`, `HEARTBEAT`, `CONFIG` → handle on the ESP32, under the safety rules below.
+- **Rover ESP32, LoRa receive:** reads the 5-byte header only, never the payload. `net_id` wrong → drop. `type == STOP` and `dst` is this rover or `0xFF` → stop the motors and latch the stop. Then forward **every** packet, STOP included, as `LORA_RX`.
+- **ESP32 → Pi:** the ESP32 encodes its own frames (ODOM, HW_STATUS, LORA_RX). The Pi decodes every frame and switches on the serial type. Only `LORA_RX` carries a LoRa packet to decode a second time.
+- **Gateway:** the same loop without the STOP check, motors or sensors.
+- **STOP** is the radio message. **E-stop** is the hardware button: it cuts motor power directly, and the ESP32 only senses and reports it.
 
 **ESP32 safety rules (in firmware; they don't depend on the Pi):**
 1. No Pi HEARTBEAT for **300 ms** → stop motors, set fault `PI_LOST`.
@@ -282,13 +306,21 @@ src/aapi/drivers/    real hardware: esp_serial, camera, AprilTags, SQLite, fake 
 src/aapi/sim/        virtual clock, channel model, rover model, scenarios, metrics
 src/aapi/apps/       entry points: aapi-rover, aapi-base
 src/aapi/web/        dashboard + upload server
-firmware/            PlatformIO (Heltec V3): envs gateway, rover, native (host unit tests);
-                     lib/aapi_proto (generated aapi_ids.h + framing), lib/safety, lib/heltec_radio
+firmware/            PlatformIO (Heltec V3): envs gateway, rover, blink, native (host unit tests)
+  lib/aapi_proto/    no Arduino: aapi_ids.h (generated), framing (COBS + CRC, matches framing.py),
+                     lora_header (5-byte header only: net_id, type, src, dst, seq)
+  lib/safety/        no Arduino: STOP latch, Pi-heartbeat watchdog, speed cap
+  lib/heltec_radio/  Arduino + RadioLib: SX1262 setup, send/receive
+  src/gateway/       base side: serial ↔ LoRa, no decisions
+  src/rover/         rover side: radio + serial + safety + motors/encoder/IMU
+  test/              native tests; golden_vectors.h (generated)
 tools/gen_ids.py     generates the firmware header + golden test vectors from protocol/
 config/              per-device TOML (IDs, ports, LoRa/TDMA/nav parameters, tag layout)
 tests/               pytest (round-trip, property-based, golden vectors, layer smoke tests)
 docs/                architecture.md, decisions.md, proposal, test plans
 ```
+
+**Python owns the protocol.** IDs and test byte strings are generated into C++ so the two sides can't drift. The ESP32 only parses the LoRa header, so `messages.py` has no full C++ twin. `src/<role>/main.cpp` stays thin: bytes in → `lib/` → act on the result.
 
 Package manager: uv (`pyproject.toml` + `uv.lock`; extras `rover`/`base`/`sim`, groups
 `dev`/`firmware`). See README.md for setup.

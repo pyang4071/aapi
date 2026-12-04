@@ -1,8 +1,10 @@
 """Chat demo: type a line, it goes Pi -> ESP32 -> LoRa -> ESP32 -> Pi and is printed there.
 
-Run the same program on both Pis: `uv run aapi-chat --port /dev/ttyUSB0`.
-Each ESP32 gateway decodes the serial frame and transmits only the text (LORA_TX); the
-receiving gateway sends it up as LORA_RX with RSSI/SNR.
+Run on the base Pi: `uv run aapi-chat --port /dev/ttyUSB0`, and on the rover Pi with `--id 1`.
+Each line is sent as a Text packet (§4) inside a LORA_TX frame (§5). Commands:
+  /stop [rover]    STOP packet (default: every rover); the rover ESP32 latches it
+  /resume [rover]  RESUME packet; the rover ESP32 only forwards it to its Pi
+  /clear           STOP_CLEAR frame to this ESP32 only (releases the latch; not sent over the air)
 """
 
 import argparse
@@ -12,18 +14,56 @@ import threading
 import serial
 
 from aapi.protocol import ids
-from aapi.protocol.errors import DecodeError
-from aapi.protocol.framing import MAX_LORA_PACKET, FrameDecoder, encode_frame
+from aapi.protocol.errors import DecodeError, EncodeError
+from aapi.protocol.framing import FrameDecoder, encode_frame
+from aapi.protocol.messages import Resume, Stop, Text, decode_packet
 from aapi.protocol.serial_msgs import LoraRx
 
 BAUD = 460800  # must match the gateway firmware
-MAX_TEXT_LEN = MAX_LORA_PACKET  # the text is the whole LoRa packet
+DEFAULT_NET_ID = 0xA7  # config/*.toml
+
+
+def _dst(args: list[str]) -> int:
+    if not args:
+        return ids.Address.BROADCAST
+    if len(args) > 1 or not args[0].isdigit() or int(args[0]) > 0xFF:
+        raise ValueError(f"expected one rover number 0-255, got {' '.join(args)!r}")
+    return int(args[0])
+
+
+def build_frame(line: str, *, net_id: int, src: int, seq: int) -> bytes:
+    """Turn one typed line into the bytes to write to the port. ValueError on a bad command."""
+    if not line.startswith("/"):
+        pkt = Text(net_id, src, ids.Address.BROADCAST, seq, line.encode())
+        return encode_frame(ids.SerialType.LORA_TX, pkt.encode())
+    cmd, *args = line.split()
+    if cmd == "/clear" and not args:
+        return encode_frame(ids.SerialType.STOP_CLEAR)
+    if cmd == "/stop":
+        pkt_stop = Stop(net_id, src, _dst(args), seq, reason=0)
+        return encode_frame(ids.SerialType.LORA_TX, pkt_stop.encode())
+    if cmd == "/resume":
+        pkt_resume = Resume(net_id, src, _dst(args), seq)
+        return encode_frame(ids.SerialType.LORA_TX, pkt_resume.encode())
+    raise ValueError(f"unknown command {line!r} (try /stop, /resume, /clear)")
 
 
 def show(line: str) -> None:
     """Print a line from the reader thread"""
     typed = readline.get_line_buffer()
     print(f"\r\033[K Recieved: {line}\n> {typed}", end="", flush=True)
+
+
+def describe(rx: LoraRx) -> str:
+    """One display line for a received LoRa packet."""
+    signal = f"(RSSI {rx.rssi_dbm} dBm, SNR {rx.snr_db:.2f} dB)"
+    try:
+        pkt = decode_packet(rx.packet)
+    except DecodeError:
+        return f"[undecodable packet, {len(rx.packet)} bytes] {signal}"
+    if isinstance(pkt, Text):
+        return f"{pkt.text.decode(errors='replace')}  {signal}"
+    return f"[{pkt.TYPE.name} from {pkt.src} to {pkt.dst}] {signal}"
 
 
 def receive_loop(port: serial.Serial, stop: threading.Event) -> None:
@@ -39,17 +79,24 @@ def receive_loop(port: serial.Serial, stop: threading.Event) -> None:
                 rx = LoraRx.decode(payload)
             except DecodeError:
                 continue
-            text = rx.packet.decode(errors="replace")
-            show(f"{text}  (RSSI {rx.rssi_dbm} dBm, SNR {rx.snr_db:.2f} dB)")
+            show(describe(rx))
         if decoder.bad_frames != bad_seen:
             bad_seen = decoder.bad_frames
             show(f"[dropped a corrupted frame, {bad_seen} so far]")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument(
         "--port", default="/dev/ttyUSB0", help="serial device of the ESP32"
+    )
+    parser.add_argument(
+        "--id", type=int, default=ids.Address.BASE, help="this node's address (src)"
+    )
+    parser.add_argument(
+        "--net-id", type=lambda s: int(s, 0), default=DEFAULT_NET_ID, help="network id"
     )
     args = parser.parse_args()
 
@@ -61,17 +108,21 @@ def main() -> None:
     stop = threading.Event()
     reader = threading.Thread(target=receive_loop, args=(port, stop), daemon=True)
     reader.start()
-    print(f"Connected to {args.port}. Send messages here")
+    print(f"Connected to {args.port} as node {args.id}. Send messages here")
 
+    seq = 0
     try:
         while True:
-            data = input("> ").encode()
-            if not data:
+            line = input("> ")
+            if not line:
                 continue
-            if len(data) > MAX_TEXT_LEN:
-                print(f"too long: {len(data)} bytes (max {MAX_TEXT_LEN})")
+            try:
+                frame = build_frame(line, net_id=args.net_id, src=args.id, seq=seq)
+            except (ValueError, EncodeError) as e:
+                print(e)
                 continue
-            port.write(encode_frame(ids.SerialType.LORA_TX, data))
+            port.write(frame)
+            seq = (seq + 1) & 0xFF
     except (KeyboardInterrupt, EOFError):  # Ctrl+C or Ctrl+D
         print()
     finally:

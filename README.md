@@ -42,11 +42,17 @@ Flash the rover firmware to ESP32:
 uv run --group firmware pio run -d firmware -e rover -t upload
 ```
 
-Then on each Pi:
+Then on each Pi (the rover side with `--id 1`):
 ```
 uv run aapi-chat --port /dev/ttyUSB0
+uv run aapi-chat --port /dev/ttyUSB0 --id 1
 ```
 Type a line and it appears on the other Pi. Close any `pio device monitor` first: only one program can hold the port.
+
+Commands:
+- `/stop [rover]`: STOP packet (default: every rover). The rover ESP32 stops and latches (LED on).
+- `/resume [rover]`: RESUME packet. The rover ESP32 only forwards it; the LED stays on.
+- `/clear`: tells *this* ESP32 to release its latch (LED off). Never sent over the air; type it on the rover side.
 
 ## Codebase stuff
 
