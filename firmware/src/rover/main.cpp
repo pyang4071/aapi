@@ -3,6 +3,7 @@
 #include <Arduino.h>
 
 #include "aapi_ids.h"
+#include "board_pins.h"
 #include "framing.h"
 #include "heltec_radio.h"
 #include "lora_header.h"
@@ -13,7 +14,7 @@
 constexpr unsigned long BAUD = 460800;
 constexpr size_t SERIAL_RX_BUFFER = 4 * aapi::MAX_FRAME_LEN;
 
-constexpr int LED_PIN = 35;  // steady on = STOP latched; slow blink = PI_LOST; fast = radio failure
+constexpr int LED_PIN = aapi::pins::LED;  // steady on = STOP latched; slow blink = PI_LOST; fast = radio failure
 constexpr unsigned long PI_LOST_BLINK_MS = 500;  // LED toggle period while PI_LOST
 
 aapi::FrameDecoder decoder;

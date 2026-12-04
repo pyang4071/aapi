@@ -52,3 +52,7 @@ class Address(IntEnum):
 # Safety timing (§5). Generated into aapi_ids.h so the Pi and the ESP32 agree.
 HEARTBEAT_PERIOD_MS = 100  # Pi -> ESP HEARTBEAT, 10 Hz
 PI_HEARTBEAT_TIMEOUT_MS = 300  # ESP32: no HEARTBEAT for longer than this -> PI_LOST
+
+# Base Pi only (not generated): resend TELEOP this often while driving. Placeholder, untuned;
+# keep it well under the rover's 1 s TELEOP deadman (§2) so a few lost packets don't stop it.
+TELEOP_PERIOD_MS = 250

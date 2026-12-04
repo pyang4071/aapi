@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <RadioLib.h>
 
+#include "board_pins.h"
 #include "serial_msgs.h"
 
 namespace aapi {
@@ -11,8 +12,7 @@ namespace {
 constexpr uint8_t SYNC_WORD = RADIOLIB_SX126X_SYNC_WORD_PRIVATE;
 constexpr float TCXO_VOLTAGE = 1.8;  // Heltec V3 radio clock supply
 
-// Heltec V3 SX1262 pins: NSS, DIO1, RST, BUSY.
-SX1262 radio = new Module(8, 14, 12, 13);
+SX1262 radio = new Module(pins::RADIO_NSS, pins::RADIO_DIO1, pins::RADIO_RST, pins::RADIO_BUSY);
 
 // Set from the DIO1 interrupt. DIO1 fires on RX-done *and* TX-done (see radio_send).
 volatile bool packet_received = false;

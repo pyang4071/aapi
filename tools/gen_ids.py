@@ -5,7 +5,7 @@ from pathlib import Path
 
 from aapi.protocol import framing, ids
 from aapi.protocol.ids import Address
-from aapi.protocol.messages import HEADER_LEN, Packet, Resume, Stop, Text
+from aapi.protocol.messages import HEADER_LEN, Packet, Resume, Stop, Teleop, Text
 from aapi.protocol.serial_msgs import Config, LoraRx
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -29,6 +29,7 @@ def golden_packets() -> list[tuple[str, Packet]]:
         ("stop_rover3", Stop(net, src=base, dst=rover, seq=7, reason=1)),
         ("stop_all", Stop(net, src=base, dst=Address.BROADCAST, seq=8, reason=2)),
         ("resume_rover3", Resume(net, src=base, dst=rover, seq=9)),
+        ("teleop_rover3", Teleop(net, base, rover, 10, speed_cm_s=30, turn_deg_s=-45)),
         ("text_from_rover3", Text(net, src=rover, dst=base, seq=200, text=b"hi")),
     ]
 

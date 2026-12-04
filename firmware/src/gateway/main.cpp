@@ -5,6 +5,7 @@
 #include <Arduino.h>
 
 #include "aapi_ids.h"
+#include "board_pins.h"
 #include "framing.h"
 #include "heltec_radio.h"
 #include "serial_msgs.h"
@@ -13,7 +14,7 @@ constexpr unsigned long BAUD = 460800;
 // radio_send() blocks for tens of ms; hold a few full frames meanwhile.
 constexpr size_t SERIAL_RX_BUFFER = 4 * aapi::MAX_FRAME_LEN;
 
-constexpr int LED_PIN = 35;
+constexpr int LED_PIN = aapi::pins::LED;
 
 aapi::FrameDecoder decoder;
 

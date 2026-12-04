@@ -118,7 +118,36 @@ class Resume(Packet):
         return cls(h.net_id, h.src, h.dst, h.seq)
 
 
-_CLASSES: dict[int, type[Packet]] = {c.TYPE: c for c in (Text, Stop, Resume)}
+@dataclass(frozen=True)
+class Teleop(Packet):
+    """Base -> rover: drive now (§4.2). Sent repeatedly; no ACK, the rover's deadman covers loss.
+
+    Differential drive: turn is a turn rate (deg/s, + = left/counter-clockwise), not an angle.
+    Both are signed i8; the 1 m/s speed cap is the ESP32's job (§5 rule 4), not checked here.
+    """
+
+    TYPE = LoraType.TELEOP
+    speed_cm_s: int
+    turn_deg_s: int
+
+    def _payload(self) -> bytes:
+        fields = (("speed_cm_s", self.speed_cm_s), ("turn_deg_s", self.turn_deg_s))
+        for name, value in fields:
+            if not -0x80 <= value <= 0x7F:
+                raise EncodeError(f"{name} out of i8 range: {value}")
+        return b"".join(v.to_bytes(1, "little", signed=True) for _, v in fields)
+
+    @classmethod
+    def _from_payload(cls, h: Header, payload: bytes) -> Self:
+        if len(payload) != 2:
+            raise DecodeError(f"TELEOP payload must be 2 bytes, got {len(payload)}")
+        speed, turn = (
+            int.from_bytes(payload[i : i + 1], "little", signed=True) for i in (0, 1)
+        )
+        return cls(h.net_id, h.src, h.dst, h.seq, speed, turn)
+
+
+_CLASSES: dict[int, type[Packet]] = {c.TYPE: c for c in (Text, Stop, Resume, Teleop)}
 
 
 def decode_packet(data: bytes) -> Packet:

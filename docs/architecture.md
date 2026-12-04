@@ -23,8 +23,8 @@ Numbers marked **[TBD-test]** are placeholders until the LoRa range test or benc
 │  Heltec V3 (ESP32-S3) — "rover" firmware role               │
 │   ├─ LoRa radio (passes packets to the Pi; handles STOP     │
 │   │    itself)                                              │
-│   ├─ drive motor speed control (PID) + encoder              │
-│   ├─ steering servo, camera pan servo (if used)             │
+│   ├─ drive: L298N, two motors (differential) + encoders     │
+│   ├─ camera pan servo (if used)                             │
 │   ├─ IMU (BNO085) → odometry in the odom frame              │
 │   ├─ safety watchdog (Pi heartbeat, LoRa heartbeat, E-stop  │
 │   │    sense, probe-up interlock)                           │
@@ -149,7 +149,7 @@ The LoRa radio adds its own CRC, so corrupted packets are dropped in hardware. M
 | 0x6C | MISSION_START | mission_id u8 | 6 B | yes |
 | 0x72 | MISSION_ABORT | mission_id u8 | 6 B | yes |
 | 0x8D | RETURN_HOME | — | 5 B | yes |
-| 0x93 | TELEOP | speed i8 (cm/s), steer i8 (deg) | 7 B | no (deadman) |
+| 0x93 | TELEOP | speed i8 (cm/s), turn i8 (deg/s, + = left) | 7 B | no (deadman) |
 | 0xAA | SET_PARAM | param_id u8, value i32 | 10 B | yes |
 | 0xB4 | TEXT | UTF-8 text (debug chat; either direction) | 5–255 B | no |
 
@@ -178,7 +178,7 @@ The LoRa radio adds its own CRC, so corrupted packets are dropped in hardware. M
 | Direction | Message | Rate / trigger |
 |---|---|---|
 | Pi → ESP | HEARTBEAT (no payload) | 10 Hz (`HEARTBEAT_PERIOD_MS`) |
-| Pi → ESP | DRIVE (speed cm/s i16, steer centi-deg i16) | 20 Hz while moving |
+| Pi → ESP | DRIVE (speed cm/s i16, turn centi-deg/s i16, + = left) | 20 Hz while moving |
 | Pi → ESP | SERVO (id, angle) | as needed (camera pan) |
 | Pi → ESP | PROBE (down / up / stop) | as needed (later, D-008) |
 | Pi → ESP | LORA_TX (raw packet) | as needed |
@@ -241,7 +241,7 @@ All of these are **simulation scenarios** (§9).
 - **Frames:**
   - The **map frame** has its origin at the dock tag, x pointing out of the dock.
   - The **odom frame** is the one the ESP32 integrates (starts at 0,0,0 on boot or reset).
-- **Odometry (ESP32):** distance from the drive encoder, heading from the IMU yaw. The steering angle is **not** used for position (D-005).
+- **Odometry (ESP32):** distance from the drive encoder, heading from the IMU yaw. The rover is differential drive (two motors, no steering servo; 2026-12-04), so TELEOP and DRIVE carry a speed and a turn rate; the ESP32 splits them into left/right wheel speeds. Commanded turn is **not** used for position (D-005).
 - **AprilTag correction (Pi):**
   - A tag layout file lists each tag's ID and pose in the map frame.
   - When a tag is detected, the Pi estimates the camera's pose relative to the tag, then works out the rover's pose using the camera's mounting position on the rover.
@@ -311,6 +311,7 @@ firmware/            PlatformIO (Heltec V3): envs gateway, rover, blink, native 
                      lora_header (5-byte header only: net_id, type, src, dst, seq)
   lib/safety/        no Arduino: STOP latch, Pi-heartbeat watchdog, speed cap
   lib/heltec_radio/  Arduino + RadioLib: SX1262 setup, send/receive
+  lib/board/         no Arduino: board_pins.h, every pin number + compile-time clash checks
   src/gateway/       base side: serial ↔ LoRa, no decisions
   src/rover/         rover side: radio + serial + safety + motors/encoder/IMU
   test/              native tests; golden_vectors.h (generated)

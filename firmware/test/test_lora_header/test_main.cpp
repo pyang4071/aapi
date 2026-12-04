@@ -65,6 +65,7 @@ void test_classify_as_the_addressed_rover() {
   TEST_ASSERT_EQUAL(Action::STOP, classify_golden("stop_rover3", me));
   TEST_ASSERT_EQUAL(Action::STOP, classify_golden("stop_all", me));
   TEST_ASSERT_EQUAL(Action::FORWARD, classify_golden("resume_rover3", me));
+  TEST_ASSERT_EQUAL(Action::FORWARD, classify_golden("teleop_rover3", me));
   TEST_ASSERT_EQUAL(Action::FORWARD, classify_golden("text_from_rover3", me));
 }
 

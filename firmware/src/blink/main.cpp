@@ -1,6 +1,8 @@
 #include <Arduino.h>
 
-constexpr int LED_PIN = 35;
+#include "board_pins.h"
+
+constexpr int LED_PIN = aapi::pins::LED;
 
 int count = 0;
 
