@@ -53,4 +53,8 @@ constexpr size_t MAX_PAYLOAD_LEN = 258;
 constexpr size_t MAX_BODY_LEN = 261;
 // COBS-encoded body, without the 0x00 end marker
 constexpr size_t MAX_ENCODED_LEN = 263;
+
+// Safety timing (ids.py, §5)
+constexpr uint32_t HEARTBEAT_PERIOD_MS = 100;
+constexpr uint32_t PI_HEARTBEAT_TIMEOUT_MS = 300;
 }  // namespace aapi

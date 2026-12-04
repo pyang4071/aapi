@@ -54,6 +54,8 @@ Commands:
 - `/resume [rover]`: RESUME packet. The rover ESP32 only forwards it; the LED stays on.
 - `/clear`: tells *this* ESP32 to release its latch (LED off). Never sent over the air; type it on the rover side.
 
+The chat also sends a heartbeat 10 times a second. On the rover it stands in for the Pi software: quit it and the rover ESP32 reports the Pi as lost (LED slow-blinks) until a chat starts again.
+
 ## Codebase stuff
 
 ### Generate framing and id in cpp

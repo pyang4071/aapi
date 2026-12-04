@@ -118,7 +118,10 @@ def render_ids() -> str:
         f"constexpr size_t MAX_PAYLOAD_LEN = {framing.MAX_PAYLOAD_LEN};",
         f"constexpr size_t MAX_BODY_LEN = {framing.MAX_BODY_LEN};",
         "// COBS-encoded body, without the 0x00 end marker",
-        f"constexpr size_t MAX_ENCODED_LEN = {framing.MAX_ENCODED_LEN};",
+        f"constexpr size_t MAX_ENCODED_LEN = {framing.MAX_ENCODED_LEN};\n",
+        "// Safety timing (ids.py, §5)",
+        f"constexpr uint32_t HEARTBEAT_PERIOD_MS = {ids.HEARTBEAT_PERIOD_MS};",
+        f"constexpr uint32_t PI_HEARTBEAT_TIMEOUT_MS = {ids.PI_HEARTBEAT_TIMEOUT_MS};",
         "}  // namespace aapi",
     ]
     return "\n".join(lines) + "\n"

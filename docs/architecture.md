@@ -51,7 +51,7 @@ Numbers marked **[TBD-test]** are placeholders until the LoRa range test or benc
 | AprilTag detection, map pose, path following | Pi | Needs the camera and more computing power |
 | Photo capture, storage, upload | Pi | Needs the file system and Wi-Fi |
 
-**Deliberate exception to "the ESP32 only passes packets along":** the ESP32 reads the type byte of every LoRa packet it receives. It handles **STOP** itself and watches the **BEACON** timeout itself. Both still get forwarded to the Pi as well. Remote stop therefore doesn't depend on the Pi being alive.
+**Deliberate exception to "the ESP32 only passes packets along":** the ESP32 reads the type byte of every LoRa packet it receives. It handles **STOP** itself and still forwards it to the Pi, so remote stop doesn't depend on the Pi being alive. The **BEACON** timeout is watched by the Pi, because the right response depends on the mission mode (§6); if the Pi is dead, the Pi-heartbeat rule (§5) has already stopped the motors.
 
 ---
 
@@ -177,7 +177,7 @@ The LoRa radio adds its own CRC, so corrupted packets are dropped in hardware. M
 
 | Direction | Message | Rate / trigger |
 |---|---|---|
-| Pi → ESP | HEARTBEAT | 10 Hz |
+| Pi → ESP | HEARTBEAT (no payload) | 10 Hz (`HEARTBEAT_PERIOD_MS`) |
 | Pi → ESP | DRIVE (speed cm/s i16, steer centi-deg i16) | 20 Hz while moving |
 | Pi → ESP | SERVO (id, angle) | as needed (camera pan) |
 | Pi → ESP | PROBE (down / up / stop) | as needed (later, D-008) |
@@ -209,7 +209,7 @@ Rover Pi       unwrap frame → parse the full LoRa packet → act
 - **STOP** is the radio message. **E-stop** is the hardware button: it cuts motor power directly, and the ESP32 only senses and reports it.
 
 **ESP32 safety rules (in firmware; they don't depend on the Pi):**
-1. No Pi HEARTBEAT for **300 ms** → stop motors, set fault `PI_LOST`.
+1. No Pi HEARTBEAT for **300 ms** (`PI_HEARTBEAT_TIMEOUT_MS`) → stop motors, set fault `PI_LOST`. The watchdog arms on the first HEARTBEAT, so a board with no Pi is never `PI_LOST`. Not latched: it clears when heartbeats return (motion still needs a fresh DRIVE). Until HW_STATUS exists, `PI_LOST` shows as a slow LED blink.
 2. LoRa STOP received → stop motors immediately, then forward it to the Pi.
 3. Drive commands are ignored unless the probe-up switch reads "up" *(once the probe exists)*.
 4. Speed is capped at **1 m/s** in firmware, whatever the Pi asks for.

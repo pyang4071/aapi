@@ -6,17 +6,20 @@
 #include "framing.h"
 #include "heltec_radio.h"
 #include "lora_header.h"
+#include "pi_watchdog.h"
 #include "serial_msgs.h"
 #include "stop_latch.h"
 
 constexpr unsigned long BAUD = 460800;
 constexpr size_t SERIAL_RX_BUFFER = 4 * aapi::MAX_FRAME_LEN;
 
-constexpr int LED_PIN = 35;  // steady on = STOP latched; fast blink = radio failure
+constexpr int LED_PIN = 35;  // steady on = STOP latched; slow blink = PI_LOST; fast = radio failure
+constexpr unsigned long PI_LOST_BLINK_MS = 500;  // LED toggle period while PI_LOST
 
 aapi::FrameDecoder decoder;
 aapi::Identity identity;  // any STOP counts
 aapi::StopLatch latch;
+aapi::PiWatchdog watchdog;  // armed by the first HEARTBEAT
 
 // fast blink => error
 void fail_forever() {
@@ -48,6 +51,9 @@ void handle_frame() {
       break;
     case aapi::serial::STOP_CLEAR:
       latch.clear();
+      break;
+    case aapi::serial::HEARTBEAT:
+      watchdog.feed(millis());
       break;
     default:
       break;  // DRIVE, CONFIG, HEARTBEAT, ...
@@ -100,5 +106,13 @@ void loop() {
     handle_packet(pkt);
   }
 
-  digitalWrite(LED_PIN, latch.active() ? HIGH : LOW);
+  // Safety rule 1: no Pi heartbeat -> stop. Repeated every pass (harmless); no delay() so the
+  // loop keeps reading serial and radio.
+  unsigned long now = millis();
+  if (watchdog.lost(now)) {
+    stop_motors();
+    digitalWrite(LED_PIN, (now / PI_LOST_BLINK_MS) % 2 ? HIGH : LOW);  // slow blink
+  } else {
+    digitalWrite(LED_PIN, latch.active() ? HIGH : LOW);
+  }
 }

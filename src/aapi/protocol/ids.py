@@ -47,3 +47,8 @@ class Address(IntEnum):
 
     BASE = 0x00
     BROADCAST = 0xFF
+
+
+# Safety timing (§5). Generated into aapi_ids.h so the Pi and the ESP32 agree.
+HEARTBEAT_PERIOD_MS = 100  # Pi -> ESP HEARTBEAT, 10 Hz
+PI_HEARTBEAT_TIMEOUT_MS = 300  # ESP32: no HEARTBEAT for longer than this -> PI_LOST

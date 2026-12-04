@@ -5,6 +5,8 @@ Each line is sent as a Text packet (§4) inside a LORA_TX frame (§5). Commands:
   /stop [rover]    STOP packet (default: every rover); the rover ESP32 latches it
   /resume [rover]  RESUME packet; the rover ESP32 only forwards it to its Pi
   /clear           STOP_CLEAR frame to this ESP32 only (releases the latch; not sent over the air)
+It also sends HEARTBEAT every HEARTBEAT_PERIOD_MS: to the rover ESP32 this program is the Pi,
+and without heartbeats its watchdog reports PI_LOST (§5 rule 1). The gateway ignores them.
 """
 
 import argparse
@@ -66,6 +68,16 @@ def describe(rx: LoraRx) -> str:
     return f"[{pkt.TYPE.name} from {pkt.src} to {pkt.dst}] {signal}"
 
 
+def heartbeat_loop(
+    port: serial.Serial, write_lock: threading.Lock, stop: threading.Event
+) -> None:
+    """Runs in a background thread: one HEARTBEAT frame per period until told to stop."""
+    frame = encode_frame(ids.SerialType.HEARTBEAT)
+    while not stop.wait(ids.HEARTBEAT_PERIOD_MS / 1000):
+        with write_lock:
+            port.write(frame)
+
+
 def receive_loop(port: serial.Serial, stop: threading.Event) -> None:
     """Runs in a background thread: read bytes until told to stop, print every message."""
     decoder = FrameDecoder()
@@ -106,8 +118,16 @@ def main() -> None:
         raise SystemExit(f"can't open {args.port}: {e}") from None
 
     stop = threading.Event()
-    reader = threading.Thread(target=receive_loop, args=(port, stop), daemon=True)
-    reader.start()
+    # two threads write: one frame must not be split by the other's
+    write_lock = threading.Lock()
+    threads = [
+        threading.Thread(target=receive_loop, args=(port, stop), daemon=True),
+        threading.Thread(
+            target=heartbeat_loop, args=(port, write_lock, stop), daemon=True
+        ),
+    ]
+    for t in threads:
+        t.start()
     print(f"Connected to {args.port} as node {args.id}. Send messages here")
 
     seq = 0
@@ -121,13 +141,15 @@ def main() -> None:
             except (ValueError, EncodeError) as e:
                 print(e)
                 continue
-            port.write(frame)
+            with write_lock:
+                port.write(frame)
             seq = (seq + 1) & 0xFF
     except (KeyboardInterrupt, EOFError):  # Ctrl+C or Ctrl+D
         print()
     finally:
         stop.set()
-        reader.join(timeout=1)  # returns within one read timeout
+        for t in threads:
+            t.join(timeout=1)  # each returns within one read timeout / heartbeat period
         port.close()
 
 
