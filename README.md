@@ -56,6 +56,14 @@ Commands:
 
 The chat also sends a heartbeat 10 times a second. On the rover it stands in for the Pi software: quit it and the rover ESP32 reports the Pi as lost (LED slow-blinks) until a chat starts again.
 
+### Run the rover
+
+On the rover Pi, instead of the chat (ids come from `config/rover1.toml`; `--port` overrides its serial port):
+```
+uv run aapi-rover --port /dev/ttyUSB0
+```
+It prints text from the base and mode changes (`IDLE -> STOPPED`). A `/resume` from the base releases the rover's stop by itself, and it sends the heartbeat, so stopping it makes the rover ESP32 report the Pi as lost.
+
 ## Codebase stuff
 
 ### Generate framing and id in cpp
