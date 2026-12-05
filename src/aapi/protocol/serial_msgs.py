@@ -71,3 +71,34 @@ class Config:
         if len(payload) != cls.LEN:
             raise DecodeError(f"CONFIG must be {cls.LEN} bytes, got {len(payload)}")
         return cls(net_id=payload[0], rover_id=payload[1])
+
+
+@dataclass(frozen=True)
+class Drive:
+    """Pi -> ESP32: drive now. Wire: speed cm/s i16 | turn centi-deg/s i16 (§5; + turn = left).
+
+    The ESP32 caps the speed (§5 rule 4) and mixes speed + turn into left/right wheels.
+    """
+
+    speed_cm_s: int
+    turn_cdeg_s: int
+
+    LEN = 4
+
+    def encode(self) -> bytes:
+        """EncodeError if either field is outside the i16 range."""
+        fields = (("speed_cm_s", self.speed_cm_s), ("turn_cdeg_s", self.turn_cdeg_s))
+        for name, value in fields:
+            if not -0x8000 <= value <= 0x7FFF:
+                raise EncodeError(f"{name} out of i16 range: {value}")
+        return b"".join(v.to_bytes(2, "little", signed=True) for _, v in fields)
+
+    @classmethod
+    def decode(cls, payload: bytes) -> "Drive":
+        """DecodeError unless the payload is exactly LEN bytes."""
+        if len(payload) != cls.LEN:
+            raise DecodeError(f"DRIVE must be {cls.LEN} bytes, got {len(payload)}")
+        return cls(
+            speed_cm_s=int.from_bytes(payload[0:2], "little", signed=True),
+            turn_cdeg_s=int.from_bytes(payload[2:4], "little", signed=True),
+        )

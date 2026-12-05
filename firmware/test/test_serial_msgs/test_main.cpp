@@ -56,6 +56,24 @@ void test_config_wrong_length_keeps_identity() {
   TEST_ASSERT_EQUAL_HEX8(9, id.rover_id);
 }
 
+void test_drive_matches_python() {
+  aapi::DriveCmd cmd;
+  TEST_ASSERT_TRUE(aapi::decode_drive(GOLDEN_DRIVE_PAYLOAD, GOLDEN_DRIVE_PAYLOAD_LEN, &cmd));
+  TEST_ASSERT_EQUAL_INT16(GOLDEN_DRIVE_SPEED, cmd.speed_cm_s);
+  TEST_ASSERT_EQUAL_INT16(GOLDEN_DRIVE_TURN, cmd.turn_cdeg_s);
+}
+
+void test_drive_wrong_length_keeps_command() {
+  aapi::DriveCmd cmd;
+  cmd.speed_cm_s = 12;
+  cmd.turn_cdeg_s = -34;
+  const uint8_t five[] = {1, 2, 3, 4, 5};
+  TEST_ASSERT_FALSE(aapi::decode_drive(five, 3, &cmd));
+  TEST_ASSERT_FALSE(aapi::decode_drive(five, 5, &cmd));
+  TEST_ASSERT_EQUAL_INT16(12, cmd.speed_cm_s);
+  TEST_ASSERT_EQUAL_INT16(-34, cmd.turn_cdeg_s);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_lora_rx_matches_python);
@@ -64,5 +82,7 @@ int main() {
   RUN_TEST(test_rssi_rounds_and_clamps);
   RUN_TEST(test_config_matches_python);
   RUN_TEST(test_config_wrong_length_keeps_identity);
+  RUN_TEST(test_drive_matches_python);
+  RUN_TEST(test_drive_wrong_length_keeps_command);
   return UNITY_END();
 }

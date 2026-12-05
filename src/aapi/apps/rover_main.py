@@ -18,13 +18,14 @@ from aapi.core.rover.rover import (
     ModeChanged,
     Rover,
     SendConfig,
+    SendDrive,
     SendHeartbeat,
     ShowText,
 )
 from aapi.protocol import ids
 from aapi.protocol.errors import DecodeError
 from aapi.protocol.framing import FrameDecoder, encode_frame
-from aapi.protocol.serial_msgs import Config, LoraRx
+from aapi.protocol.serial_msgs import Config, Drive, LoraRx
 
 BAUD = 460800  # must match the rover firmware
 TICK_S = 0.02  # serial read timeout: bounds heartbeat lateness (period 100 ms, ESP limit 300)
@@ -47,7 +48,7 @@ def frame_for(action: Action) -> bytes | None:
 
     ClearStopLatch -> encode_frame(SerialType.STOP_CLEAR); SendHeartbeat ->
     encode_frame(SerialType.HEARTBEAT); SendConfig -> CONFIG frame with Config(...).encode();
-    ShowText / ModeChanged -> None (printed by main).
+    SendDrive -> DRIVE frame with Drive(...).encode(); ShowText / ModeChanged -> None (printed).
     """
     match action:
         case ClearStopLatch():
@@ -58,6 +59,8 @@ def frame_for(action: Action) -> bytes | None:
             return encode_frame(
                 ids.SerialType.CONFIG, Config(net_id, rover_id).encode()
             )
+        case SendDrive(speed_cm_s=speed, turn_cdeg_s=turn):
+            return encode_frame(ids.SerialType.DRIVE, Drive(speed, turn).encode())
         case _:
             return None
 
@@ -95,6 +98,7 @@ def main() -> None:
     try:
         while True:
             actions: list[Action] = []
+            now_ms = int(time.monotonic() * 1000)
             for msg_type, payload in decoder.feed(port.read(256)):
                 if msg_type != ids.SerialType.LORA_RX:
                     continue
@@ -102,8 +106,8 @@ def main() -> None:
                     rx = LoraRx.decode(payload)
                 except DecodeError:
                     continue
-                actions += rover.on_lora(rx)
-            actions += rover.tick(int(time.monotonic() * 1000))
+                actions += rover.on_lora(rx, now_ms)
+            actions += rover.tick(now_ms)
             for action in actions:
                 frame = frame_for(action)
                 if frame is not None:

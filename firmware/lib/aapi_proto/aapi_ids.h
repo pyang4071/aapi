@@ -57,4 +57,6 @@ constexpr size_t MAX_ENCODED_LEN = 263;
 // Safety timing (ids.py, §5)
 constexpr uint32_t HEARTBEAT_PERIOD_MS = 100;
 constexpr uint32_t PI_HEARTBEAT_TIMEOUT_MS = 300;
+constexpr int16_t MAX_SPEED_CM_S = 100;
+constexpr uint32_t DRIVE_TIMEOUT_MS = 200;
 }  // namespace aapi

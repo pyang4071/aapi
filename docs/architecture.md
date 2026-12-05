@@ -78,7 +78,7 @@ Numbers marked **[TBD-test]** are placeholders until the LoRa range test or benc
 ```
 
 - **SAMPLING** finishes only when the probe-up switch confirms the probe is retracted. Until then the ESP32 **refuses drive commands** (safety interlock, ISO 13849-1 row in the proposal).
-- **TELEOP** has a deadman: if no TELEOP command arrives for 1 s, the rover stops and goes to IDLE.
+- **TELEOP** has a deadman: if no TELEOP command arrives for 1 s, the rover stops and goes to IDLE. While in TELEOP the Pi sends DRIVE at 20 Hz; leaving TELEOP (deadman or STOP) sends one zero DRIVE, because the ESP32 keeps the last DRIVE. A TELEOP never leaves STOPPED, and RESUME after a STOP taken in TELEOP returns to IDLE (the old command is stale; driving needs a fresh TELEOP).
 - While the probe is undecided (D-008), SAMPLING calls a stand-in probe/sensor interface that returns fake readings.
 - The camera aim step does nothing if the camera ends up fixed (D-007).
 
@@ -212,8 +212,11 @@ Rover Pi       unwrap frame → parse the full LoRa packet → act
 1. No Pi HEARTBEAT for **300 ms** (`PI_HEARTBEAT_TIMEOUT_MS`) → stop motors, set fault `PI_LOST`. The watchdog arms on the first HEARTBEAT, so a board with no Pi is never `PI_LOST`. Not latched: it clears when heartbeats return (motion still needs a fresh DRIVE). Until HW_STATUS exists, `PI_LOST` shows as a slow LED blink.
 2. LoRa STOP received → stop motors immediately, then forward it to the Pi.
 3. Drive commands are ignored unless the probe-up switch reads "up" *(once the probe exists)*.
-4. Speed is capped at **1 m/s** in firmware, whatever the Pi asks for.
+4. Speed is capped at **1 m/s** (`MAX_SPEED_CM_S`) in firmware, whatever the Pi asks for, and per wheel: a turn that would push one wheel over the cap scales both wheels down together.
 5. If the Pi has been silent for > 5 s, the ESP32 sends a basic STATUS with `PI_LOST` in the rover's slot (the slot offset was set via CONFIG), so the base knows the reason.
+6. No DRIVE for **`DRIVE_TIMEOUT_MS`** → motors stop: the ESP32 never keeps a stale DRIVE. DRIVE is ignored until the watchdog is armed, and the stored DRIVE is discarded when the STOP latch trips or `PI_LOST` starts, so neither clearing brings old motion back.
+
+**Motor output (L298N):** every loop the rover ESP32 applies `mix(gate.output(...))`: forward IN1 H/IN2 L, reverse IN1 L/IN2 H, PWM duty on EN; stopped = **brake** (IN1 = IN2 = L, EN on), so a STOP doesn't roll. A wheel wired backwards is fixed with `LEFT_FLIP`/`RIGHT_FLIP` in `board_pins.h`. All pin code is skipped until the six motor pins are set.
 
 ---
 
@@ -312,6 +315,7 @@ firmware/            PlatformIO (Heltec V3): envs gateway, rover, blink, native 
   lib/safety/        no Arduino: STOP latch, Pi-heartbeat watchdog, speed cap
   lib/heltec_radio/  Arduino + RadioLib: SX1262 setup, send/receive
   lib/board/         no Arduino: board_pins.h, every pin number + compile-time clash checks
+  lib/drive/         no Arduino: DriveGate (rules 1, 2, 4, 6 for DRIVE), mix() (speed + turn -> wheel dir/duty), l298n_levels() (dir/duty -> IN1/IN2/EN), drive_params.h
   src/gateway/       base side: serial ↔ LoRa, no decisions
   src/rover/         rover side: radio + serial + safety + motors/encoder/IMU
   test/              native tests; golden_vectors.h (generated)

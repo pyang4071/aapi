@@ -29,6 +29,10 @@ constexpr int8_t LEFT_IN2 = UNSET;   // IN2
 constexpr int8_t RIGHT_EN = UNSET;   // ENB
 constexpr int8_t RIGHT_IN3 = UNSET;  // IN3
 constexpr int8_t RIGHT_IN4 = UNSET;  // IN4
+// Swap a motor's direction in code instead of rewiring it.
+// TODO(team): set true if that wheel turns backwards on a forward command.
+constexpr bool LEFT_FLIP = false;
+constexpr bool RIGHT_FLIP = false;
 
 // Pins the board already uses: never wire a motor to these.
 // 0 PRG button (strapping) | 1, 37 battery ADC + its control | 8-14 radio + SPI | 17, 18, 21 OLED

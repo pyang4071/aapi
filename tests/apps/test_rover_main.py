@@ -6,12 +6,13 @@ from aapi.core.rover.rover import (
     ClearStopLatch,
     ModeChanged,
     SendConfig,
+    SendDrive,
     SendHeartbeat,
     ShowText,
 )
 from aapi.protocol.framing import FrameDecoder
 from aapi.protocol.ids import SerialType
-from aapi.protocol.serial_msgs import Config
+from aapi.protocol.serial_msgs import Config, Drive
 
 
 def decode_one(frame: bytes | None) -> tuple[int, bytes]:
@@ -43,3 +44,9 @@ def test_config_action_becomes_config_frame() -> None:
     # Config's wire order, checked independently of Config.encode
     assert payload == bytes([0x12, 7])
     assert Config.decode(payload) == Config(0x12, 7)
+
+
+def test_drive_action_becomes_drive_frame() -> None:
+    msg_type, payload = decode_one(frame_for(SendDrive(30, -1500)))
+    assert msg_type == SerialType.DRIVE
+    assert Drive.decode(payload) == Drive(30, -1500)

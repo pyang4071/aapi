@@ -6,7 +6,7 @@ from pathlib import Path
 from aapi.protocol import framing, ids
 from aapi.protocol.ids import Address
 from aapi.protocol.messages import HEADER_LEN, Packet, Resume, Stop, Teleop, Text
-from aapi.protocol.serial_msgs import Config, LoraRx
+from aapi.protocol.serial_msgs import Config, Drive, LoraRx
 
 ROOT = Path(__file__).resolve().parent.parent
 IDS_H = ROOT / "firmware/lib/aapi_proto/aapi_ids.h"
@@ -20,6 +20,8 @@ GOLDEN_LORA_RX = LoraRx(
 # Test-only network ID; the real one comes from config (sent down in CONFIG).
 GOLDEN_NET_ID = 0xA5
 GOLDEN_CONFIG = Config(net_id=GOLDEN_NET_ID, rover_id=3)
+# Negative and wider than i8: checks sign and byte order of both i16 fields.
+GOLDEN_DRIVE = Drive(speed_cm_s=-250, turn_cdeg_s=4500)
 
 
 def golden_packets() -> list[tuple[str, Packet]]:
@@ -124,6 +126,8 @@ def render_ids() -> str:
         "// Safety timing (ids.py, §5)",
         f"constexpr uint32_t HEARTBEAT_PERIOD_MS = {ids.HEARTBEAT_PERIOD_MS};",
         f"constexpr uint32_t PI_HEARTBEAT_TIMEOUT_MS = {ids.PI_HEARTBEAT_TIMEOUT_MS};",
+        f"constexpr int16_t MAX_SPEED_CM_S = {ids.MAX_SPEED_CM_S};",
+        f"constexpr uint32_t DRIVE_TIMEOUT_MS = {ids.DRIVE_TIMEOUT_MS};",
         "}  // namespace aapi",
     ]
     return "\n".join(lines) + "\n"
@@ -176,6 +180,14 @@ def render_golden() -> str:
         f"static const size_t GOLDEN_CONFIG_PAYLOAD_LEN = {len(cfg.encode())};",
         f"static const uint8_t GOLDEN_CONFIG_NET_ID = 0x{cfg.net_id:02X};",
         f"static const uint8_t GOLDEN_CONFIG_ROVER_ID = 0x{cfg.rover_id:02X};",
+    ]
+    drv = GOLDEN_DRIVE
+    lines += [
+        "\n// DRIVE payload built by serial_msgs.Drive.encode()",
+        f"static const uint8_t GOLDEN_DRIVE_PAYLOAD[] = {c_bytes(drv.encode())};",
+        f"static const size_t GOLDEN_DRIVE_PAYLOAD_LEN = {len(drv.encode())};",
+        f"static const int16_t GOLDEN_DRIVE_SPEED = {drv.speed_cm_s};",
+        f"static const int16_t GOLDEN_DRIVE_TURN = {drv.turn_cdeg_s};",
     ]
 
     lines += [

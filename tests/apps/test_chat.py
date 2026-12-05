@@ -6,6 +6,7 @@ from aapi.apps.chat import (
     SPEED_STEP_CM_S,
     TURN_STEP_DEG_S,
     DriveCommand,
+    SeqCounter,
     build_frame,
     parse_drive,
     wasd_step,
@@ -101,3 +102,10 @@ def test_wasd_step_clamps_to_i8() -> None:
     assert wasd_step("s", I8_MIN, 0) == (I8_MIN, 0)
     assert wasd_step("a", 0, I8_MAX) == (0, I8_MAX)
     assert wasd_step("d", 0, I8_MIN) == (0, I8_MIN)
+
+
+def test_seq_counter_counts_and_wraps() -> None:
+    seq = SeqCounter()
+    values = [seq.next() for _ in range(0x100 + 2)]
+    assert values[:3] == [0, 1, 2]
+    assert values[0xFF:] == [0xFF, 0, 1]

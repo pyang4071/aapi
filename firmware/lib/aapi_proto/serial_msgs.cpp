@@ -52,4 +52,17 @@ bool decode_config(const uint8_t* payload, size_t len, Identity* out) {
   return true;
 }
 
+static int16_t read_i16_le(const uint8_t* p) {
+  return static_cast<int16_t>(static_cast<uint16_t>(p[0] | (p[1] << 8)));
+}
+
+bool decode_drive(const uint8_t* payload, size_t len, DriveCmd* out) {
+  if (len != 4) {
+    return false;
+  }
+  out->speed_cm_s = read_i16_le(payload);
+  out->turn_cdeg_s = read_i16_le(payload + 2);
+  return true;
+}
+
 }  // namespace aapi

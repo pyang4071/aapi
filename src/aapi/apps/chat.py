@@ -79,6 +79,25 @@ def parse_drive(args: list[str]) -> tuple[int, int, int] | None:
     return int(args[0]), int(args[1]), _dst(args[2:])
 
 
+class SeqCounter:
+    """The LoRa seq for every packet this chat sends, shared by the input and teleop threads.
+
+    The rover drops a packet whose seq repeats the last one from the same src (that's how STOP
+    repeats are caught), so two counters could make it drop a STOP or RESUME.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._seq = 0
+
+    def next(self) -> int:
+        """The next seq, 0-255, wrapping."""
+        with self._lock:
+            seq = self._seq
+            self._seq = (seq + 1) & 0xFF
+            return seq
+
+
 class DriveCommand:
     """The /drive command the teleop thread keeps resending; shared by two threads."""
 
@@ -183,23 +202,21 @@ def teleop_loop(
     drive: DriveCommand,
     stop: threading.Event,
     *,
+    seq: SeqCounter,
     net_id: int,
     src: int,
 ) -> None:
-    """Runs in a background thread: one TELEOP per TELEOP_PERIOD_MS while a /drive is active.
-
-    Its own seq counter: TELEOP has no ACK, so it needn't follow the chat's.
-    """
-    seq = 0
+    """Runs in a background thread: one TELEOP per TELEOP_PERIOD_MS while a /drive is active."""
     while not stop.wait(ids.TELEOP_PERIOD_MS / 1000):
         cmd = drive.take()
         if cmd is None:
             continue
         speed, turn, dst = cmd
-        pkt = Teleop(net_id, src, dst, seq, speed, turn)  # range checked when typed
+        pkt = Teleop(
+            net_id, src, dst, seq.next(), speed, turn
+        )  # range checked when typed
         with write_lock:
             port.write(encode_frame(ids.SerialType.LORA_TX, pkt.encode()))
-        seq = (seq + 1) & 0xFF
 
 
 def receive_loop(port: serial.Serial, stop: threading.Event) -> None:
@@ -245,11 +262,12 @@ def main() -> None:
     # two threads write: one frame must not be split by the other's
     write_lock = threading.Lock()
     drive = DriveCommand()
+    seq = SeqCounter()
     threads = [
         threading.Thread(
             target=teleop_loop,
             args=(port, write_lock, drive, stop),
-            kwargs={"net_id": args.net_id, "src": args.id},
+            kwargs={"seq": seq, "net_id": args.net_id, "src": args.id},
             daemon=True,
         ),
         threading.Thread(target=receive_loop, args=(port, stop), daemon=True),
@@ -261,7 +279,6 @@ def main() -> None:
         t.start()
     print(f"Connected to {args.port} as node {args.id}. Send messages here")
 
-    seq = 0
     try:
         while True:
             line = input("> ")
@@ -291,13 +308,14 @@ def main() -> None:
             if cmd == "/stop":
                 drive.set(None)  # stop resending; the STOP below still goes out
             try:
-                frame = build_frame(line, net_id=args.net_id, src=args.id, seq=seq)
+                frame = build_frame(
+                    line, net_id=args.net_id, src=args.id, seq=seq.next()
+                )
             except (ValueError, EncodeError) as e:
                 print(e)
                 continue
             with write_lock:
                 port.write(frame)
-            seq = (seq + 1) & 0xFF
     except (KeyboardInterrupt, EOFError):  # Ctrl+C or Ctrl+D
         print()
     finally:

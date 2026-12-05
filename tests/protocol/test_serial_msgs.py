@@ -4,7 +4,7 @@ from hypothesis import strategies as st
 
 from aapi.protocol.errors import DecodeError, EncodeError
 from aapi.protocol.framing import LORA_RX_HEADER_LEN, MAX_LORA_PACKET
-from aapi.protocol.serial_msgs import Config, LoraRx
+from aapi.protocol.serial_msgs import Config, Drive, LoraRx
 
 
 @given(
@@ -62,3 +62,28 @@ def test_config_rejects_wrong_length(payload: bytes) -> None:
 def test_config_rejects_out_of_range(cfg: Config) -> None:
     with pytest.raises(EncodeError):
         cfg.encode()
+
+
+i16 = st.integers(-0x8000, 0x7FFF)
+
+
+@given(i16, i16)
+def test_drive_round_trip(speed: int, turn: int) -> None:
+    assert Drive.decode(Drive(speed, turn).encode()) == Drive(speed, turn)
+
+
+def test_drive_byte_order() -> None:
+    # little-endian i16 speed, then turn; checked independently of decode
+    assert Drive(-2, 0x0102).encode() == bytes([0xFE, 0xFF, 0x02, 0x01])
+
+
+@pytest.mark.parametrize("payload", [b"", bytes(Drive.LEN - 1), bytes(Drive.LEN + 1)])
+def test_drive_rejects_wrong_length(payload: bytes) -> None:
+    with pytest.raises(DecodeError):
+        Drive.decode(payload)
+
+
+@pytest.mark.parametrize("msg", [Drive(0x8000, 0), Drive(0, -0x8001)])
+def test_drive_rejects_out_of_range(msg: Drive) -> None:
+    with pytest.raises(EncodeError):
+        msg.encode()

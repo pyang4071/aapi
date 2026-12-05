@@ -201,6 +201,14 @@ static const size_t GOLDEN_CONFIG_PAYLOAD_LEN = 2;
 static const uint8_t GOLDEN_CONFIG_NET_ID = 0xA5;
 static const uint8_t GOLDEN_CONFIG_ROVER_ID = 0x03;
 
+// DRIVE payload built by serial_msgs.Drive.encode()
+static const uint8_t GOLDEN_DRIVE_PAYLOAD[] = {
+    0x06, 0xFF, 0x94, 0x11,
+};
+static const size_t GOLDEN_DRIVE_PAYLOAD_LEN = 4;
+static const int16_t GOLDEN_DRIVE_SPEED = -250;
+static const int16_t GOLDEN_DRIVE_TURN = 4500;
+
 // LoRa packets built by messages.py; the header fields are what parse_header must return
 struct GoldenPacket {
   const char* label;

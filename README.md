@@ -66,6 +66,8 @@ uv run aapi-rover --port /dev/ttyUSB0
 ```
 It prints text from the base and mode changes (`IDLE -> STOPPED`). A `/resume` from the base releases the rover's stop by itself, and it sends the heartbeat, so stopping it makes the rover ESP32 report the Pi as lost. It also tells the ESP32 which network and rover it is (every second), so `/stop 2` only stops rover 2 and another network's packets are ignored; with only the chat running, the ESP32 doesn't know its id and any STOP stops it.
 
+A `/drive` or `/wasd` from the base puts it in TELEOP (`IDLE -> TELEOP`) and it sends the drive command to its ESP32 20 times a second. If no command comes for 1 s (`/drive` on its own, `q` in `/wasd`, the base chat quit, or out of range) it goes back to IDLE and sends a zero command. A `/stop` while driving gives `TELEOP -> STOPPED`, and `/resume` returns to IDLE, not to driving. The ESP32 doesn't drive the motors yet.
+
 ## Codebase stuff
 
 ### Generate framing and id in cpp

@@ -52,7 +52,16 @@ class Address(IntEnum):
 # Safety timing (§5). Generated into aapi_ids.h so the Pi and the ESP32 agree.
 HEARTBEAT_PERIOD_MS = 100  # Pi -> ESP HEARTBEAT, 10 Hz
 PI_HEARTBEAT_TIMEOUT_MS = 300  # ESP32: no HEARTBEAT for longer than this -> PI_LOST
+MAX_SPEED_CM_S = 100  # §5 rule 4: no wheel faster than 1 m/s, whatever the Pi asks
+# §5 rule 6: no DRIVE for longer than this -> motors stop. Placeholder, untuned; must stay
+# >= 2 DRIVE periods and under the TELEOP deadman (tests/protocol/test_ids.py).
+DRIVE_TIMEOUT_MS = 200
 
 # Base Pi only (not generated): resend TELEOP this often while driving. Placeholder, untuned;
 # keep it well under the rover's 1 s TELEOP deadman (§2) so a few lost packets don't stop it.
 TELEOP_PERIOD_MS = 250
+
+# Rover Pi only (not generated yet). §2: no TELEOP for this long -> stop, back to IDLE.
+TELEOP_DEADMAN_MS = 1000
+# §5: DRIVE to the ESP32 at 20 Hz while in TELEOP.
+DRIVE_PERIOD_MS = 50
