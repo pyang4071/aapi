@@ -22,13 +22,15 @@ constexpr int8_t RADIO_RST = 12;
 constexpr int8_t RADIO_BUSY = 13;
 
 // --- L298N motor driver, differential drive: channel A = left, channel B = right ---
-// EN pins take PWM (speed); IN pins set direction. TODO(team): set when wired.
-constexpr int8_t LEFT_EN = UNSET;    // ENA
-constexpr int8_t LEFT_IN1 = UNSET;   // IN1
-constexpr int8_t LEFT_IN2 = UNSET;   // IN2
-constexpr int8_t RIGHT_EN = UNSET;   // ENB
-constexpr int8_t RIGHT_IN3 = UNSET;  // IN3
-constexpr int8_t RIGHT_IN4 = UNSET;  // IN4
+// EN pins take PWM (speed); IN pins set direction. Wired 2026-12-06 in L298N header order
+// (ENA IN1 IN2 IN3 IN4 ENB = GPIO 2-7). GPIO 3 is an ESP32-S3 strapping pin (JTAG select, only
+// read at boot with an eFuse set): harmless here.
+constexpr int8_t LEFT_EN = 2;    // ENA
+constexpr int8_t LEFT_IN1 = 3;   // IN1
+constexpr int8_t LEFT_IN2 = 4;   // IN2
+constexpr int8_t RIGHT_IN3 = 5;  // IN3
+constexpr int8_t RIGHT_IN4 = 6;  // IN4
+constexpr int8_t RIGHT_EN = 7;   // ENB
 // Swap a motor's direction in code instead of rewiring it.
 // TODO(team): set true if that wheel turns backwards on a forward command.
 constexpr bool LEFT_FLIP = false;

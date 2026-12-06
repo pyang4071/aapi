@@ -53,7 +53,7 @@ Commands:
 - `/stop [rover]`: STOP packet (default: every rover). The rover ESP32 stops and latches (LED on).
 - `/resume [rover]`: RESUME packet. The rover ESP32 only forwards it; the LED stays on.
 - `/clear`: tells *this* ESP32 to release its latch (LED off). Never sent over the air; type it on the rover side.
-- `/drive <speed> <turn> [rover]`: TELEOP packet, speed in cm/s and turn rate in deg/s (+ = left), both -128..127 (default: every rover). It is resent 4 times a second until `/drive` on its own (sends one zero command, then stops) or `/stop`. The rover doesn't act on it yet; it only prints it.
+- `/drive <speed> <turn> [rover]`: TELEOP packet, speed in cm/s and turn rate in deg/s (+ = left), both -128..127 (default: every rover). It is resent 4 times a second until `/drive` on its own (sends one zero command, then stops) or `/stop`. A rover running `aapi-rover` drives on it (a rover running the chat only prints it).
 - `/wasd [rover]`: keyboard driving. Each tap changes the command by one step: `w`/`s` speed up/down, `a`/`d` turn left/right, space sets both to zero (the rover holds still), `q` goes back to the chat (sends one zero command, then stops). The current speed and turn show on one line.
 
 The chat also sends a heartbeat 10 times a second. On the rover it stands in for the Pi software: quit it and the rover ESP32 reports the Pi as lost (LED slow-blinks) until a chat starts again.
@@ -66,7 +66,7 @@ uv run aapi-rover --port /dev/ttyUSB0
 ```
 It prints text from the base and mode changes (`IDLE -> STOPPED`). A `/resume` from the base releases the rover's stop by itself, and it sends the heartbeat, so stopping it makes the rover ESP32 report the Pi as lost. It also tells the ESP32 which network and rover it is (every second), so `/stop 2` only stops rover 2 and another network's packets are ignored; with only the chat running, the ESP32 doesn't know its id and any STOP stops it.
 
-A `/drive` or `/wasd` from the base puts it in TELEOP (`IDLE -> TELEOP`) and it sends the drive command to its ESP32 20 times a second. If no command comes for 1 s (`/drive` on its own, `q` in `/wasd`, the base chat quit, or out of range) it goes back to IDLE and sends a zero command. A `/stop` while driving gives `TELEOP -> STOPPED`, and `/resume` returns to IDLE, not to driving. The ESP32 doesn't drive the motors yet.
+A `/drive` or `/wasd` from the base puts it in TELEOP (`IDLE -> TELEOP`) and it sends the drive command to its ESP32 20 times a second. If no command comes for 1 s (`/drive` on its own, `q` in `/wasd`, the base chat quit, or out of range) it goes back to IDLE and sends a zero command. A `/stop` while driving gives `TELEOP -> STOPPED`, and `/resume` returns to IDLE, not to driving. The ESP32 drives the L298N (left = channel A, right = channel B) once its watchdog is armed, capped at the max speed, and brakes on a STOP, PI_LOST, or when DRIVE frames stop coming (`DRIVE_TIMEOUT_MS`).
 
 ## Codebase stuff
 
